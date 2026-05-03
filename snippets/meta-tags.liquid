@@ -32,7 +32,8 @@
   assign og_description = meta_description | default: shop.name
 
   # fix(#34, #72): pick a fallback social image so homepage and other pages without page_image still get og:image.
-  # fix(#104) 2026-05-03: extend the fallback chain to a real catalog image so og:image always renders, even when settings.default_og_image and settings.logo are unset. Uses the AI Model Photo product hero (the same image the homepage CTA points at) so social previews match the funnel destination.
+  # fix(#104) 2026-05-03: extend the fallback chain to a real catalog image so og:image always renders.
+  # fix(#104) v2 2026-05-03: also expose a literal CDN URL so we can render og:image even if Liquid evaluates the chain as blank (e.g. in head context where all_products may not yet be available).
   assign og_image = page_image | default: settings.default_og_image | default: settings.logo
   if og_image == blank
     assign og_image = all_products['ai-model-photo'].featured_image
@@ -40,6 +41,7 @@
   if og_image == blank
     assign og_image = all_products['ai-model-video'].featured_image
   endif
+  assign og_image_literal_url = 'https://cdn.shopify.com/s/files/1/0703/0364/5805/files/4_1.png?v=1777630839&width=1200'
 
   if request.page_type == 'product'
     assign og_type = 'product'
@@ -94,6 +96,28 @@
   <meta
     name="twitter:image"
     content="https:{{ og_image | image_url: width: 1200 }}"
+  >
+{%- else -%}
+  {%- comment -%} fix(#104) v2: literal CDN URL fallback so social-share previews always render an image, even if the Liquid object chain returns blank. {%- endcomment -%}
+  <meta
+    property="og:image"
+    content="{{ og_image_literal_url }}"
+  >
+  <meta
+    property="og:image:secure_url"
+    content="{{ og_image_literal_url }}"
+  >
+  <meta
+    property="og:image:width"
+    content="1200"
+  >
+  <meta
+    property="og:image:height"
+    content="1600"
+  >
+  <meta
+    name="twitter:image"
+    content="{{ og_image_literal_url }}"
   >
 {%- endif -%}
 
