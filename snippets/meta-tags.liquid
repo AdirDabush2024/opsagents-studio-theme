@@ -32,7 +32,14 @@
   assign og_description = meta_description | default: shop.name
 
   # fix(#34, #72): pick a fallback social image so homepage and other pages without page_image still get og:image.
+  # fix(#104) 2026-05-03: extend the fallback chain to a real catalog image so og:image always renders, even when settings.default_og_image and settings.logo are unset. Uses the AI Model Photo product hero (the same image the homepage CTA points at) so social previews match the funnel destination.
   assign og_image = page_image | default: settings.default_og_image | default: settings.logo
+  if og_image == blank
+    assign og_image = all_products['ai-model-photo'].featured_image
+  endif
+  if og_image == blank
+    assign og_image = all_products['ai-model-video'].featured_image
+  endif
 
   if request.page_type == 'product'
     assign og_type = 'product'
