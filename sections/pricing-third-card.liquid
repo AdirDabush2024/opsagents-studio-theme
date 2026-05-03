@@ -1,0 +1,66 @@
+{%- comment -%}
+  Card #66 — third pricing tier ($98 Build a Custom AI Model).
+  Self-contained section so it can be added to templates without editing the large
+  studio-landing.liquid. Uses the same .pricing-* CSS classes that studio-landing
+  defines, so styling matches without duplication. Renders directly below the
+  existing 2-card pricing grid.
+{%- endcomment -%}
+
+<style>
+  .pricing-third-card-section {
+    padding: 0 40px 96px;
+    text-align: center;
+  }
+  .pricing-third-card-wrap {
+    max-width: 360px;
+    margin: -64px auto 0;
+  }
+  .pricing-third-card-section .pricing-card {
+    background: var(--bg-card, #111120);
+    border: 1px solid var(--border, #1e1e35);
+    border-radius: 20px;
+    padding: 36px;
+    transition: .25s all;
+    text-align: left;
+  }
+  .pricing-third-card-section .pricing-card:hover { transform: translateY(-4px); }
+  .pricing-third-card-section .pricing-icon { font-size: 36px; margin-bottom: 16px; }
+  .pricing-third-card-section .pricing-name { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted, #6b6b88); margin-bottom: 8px; }
+  .pricing-third-card-section .pricing-amount { font-size: 52px; font-weight: 900; letter-spacing: -.04em; color: var(--text-primary, #f0f0f4); line-height: 1; }
+  .pricing-third-card-section .pricing-amount sup { font-size: 22px; font-weight: 700; vertical-align: super; }
+  .pricing-third-card-section .pricing-per { font-size: 13px; color: var(--text-muted, #6b6b88); margin-top: 4px; margin-bottom: 24px; }
+  .pricing-third-card-section .pricing-features { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+  .pricing-third-card-section .pricing-features li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-sub, #9898b8); }
+  .pricing-third-card-section .pricing-features li::before { content: '✓'; color: var(--accent, #10b981); font-weight: 700; font-size: 13px; }
+  .pricing-third-card-section .pricing-cta { display: block; width: 100%; padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; border: none; transition: .2s all; box-sizing: border-box; }
+  .pricing-third-card-section .pricing-cta.secondary { background: var(--bg-raised, #18182b); color: var(--text-primary, #f0f0f4); border: 1px solid var(--border-light, #2a2a45); }
+  .pricing-third-card-section .pricing-cta.secondary:hover { border-color: var(--brand-light, #9f67ff); color: var(--brand-light, #9f67ff); }
+  .pricing-third-card-section .third-tag { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; background: var(--brand-dim, rgba(124,58,237,0.12)); color: var(--brand-light, #9f67ff); border: 1px solid rgba(124,58,237,0.3); margin-bottom: 16px; }
+</style>
+
+<section class="pricing-third-card-section">
+  <div class="pricing-third-card-wrap">
+    <div class="pricing-card">
+      <span class="third-tag">Premium tier</span>
+      <div class="pricing-icon">&#x1F3A8;</div>
+      <div class="pricing-name">Build Custom Model</div>
+      <div class="pricing-amount"><sup>$</sup>98</div>
+      <div class="pricing-per">one-time · bespoke model · 5 business days</div>
+      <ul class="pricing-features">
+        <li>Custom AI model built to your brief</li>
+        <li>Reusable on every future $6 photo or $30 video</li>
+        <li>Stays private to your account</li>
+        <li>Commercial usage rights included</li>
+        <li>One free revision · money-back guarantee</li>
+      </ul>
+      <a href="/products/build-custom-ai-model" class="pricing-cta secondary">Order Custom &rarr;</a>
+    </div>
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Pricing — Third Card (#66)",
+  "settings": []
+}
+{% endschema %}
