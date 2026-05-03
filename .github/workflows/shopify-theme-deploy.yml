@@ -30,6 +30,26 @@ jobs:
       - name: Install Shopify CLI
         run: npm install -g @shopify/cli @shopify/theme
 
+      - name: Patch settings_schema (work around Shopify "default can't be blank" rejection on default_meta_description)
+        # The textarea "default_meta_description" had an empty "default": "" which Shopify rejects.
+        # Strip it inline before push so the live theme accepts the upload. The actual fallback for
+        # meta description is hardcoded in snippets/meta-tags.liquid; settings.default_meta_description
+        # is just an admin-overrideable knob.
+        run: |
+          if grep -q '"id": "default_meta_description"' config/settings_schema.json; then
+            python3 -c "
+          import json
+          p = 'config/settings_schema.json'
+          d = json.load(open(p))
+          for sec in d:
+              for s in sec.get('settings', []):
+                  if s.get('id') == 'default_meta_description' and s.get('default') == '':
+                      s.pop('default', None)
+                      print('removed empty default from default_meta_description')
+          json.dump(d, open(p, 'w'), indent=2, ensure_ascii=False)
+          "
+          fi
+
       - name: Push theme to u5rtvy-0a
         env:
           SHOPIFY_FLAG_STORE: u5rtvy-0a.myshopify.com
