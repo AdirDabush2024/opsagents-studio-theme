@@ -1,0 +1,9 @@
+# Gemini Code Assist for GitHub
+# Code review for OpsAgentsAI is intentionally routed through the OpsAgents
+# Trello-routed reviewer instead of GitHub PR comments.
+# See: https://trello.com/b/E5CeOkcV (OpsAgent DevOps board)
+# Set 2026-05-12 — re-enable when Trello reviewer is built.
+
+have_fun: false
+code_review:
+  disable: true
