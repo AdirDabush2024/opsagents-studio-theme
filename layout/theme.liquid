@@ -44,9 +44,12 @@
 
   <body class="page-width-{{ settings.page_width }} card-hover-effect-{{ settings.card_hover_effect }}">
     {% render 'skip-to-content-link', href: '#MainContent', text: 'accessibility.skip_to_text' %}
-    <div id="header-group">
-      {% sections 'header-group' %}
-    </div>
+    {% comment %} Card ozJbg2Qh — homepage uses its own dark nav in sections/studio-landing.liquid; suppress Horizon header-group there only. {% endcomment %}
+    {% unless template == 'index' %}
+      <div id="header-group">
+        {% sections 'header-group' %}
+      </div>
+    {% endunless %}
 
     <script>
       // Inline header height and menu style calculations to prevent layout shift
@@ -103,15 +106,18 @@
 
         const shouldApplyOffset = !hasImmediateSection ? '1' : '0';
         document.body.style.setProperty('--transparent-header-offset-boolean', shouldApplyOffset);
-      })();
+        })();
 
       (function setHeaderMenuStyle() {
         const headerComponent = document.querySelector('#header-component');
         if (headerComponent) {
-          const isTouchDevice = 'ontouchstart' in window && navigator.maxTouchPoints > 0;
-          const overflowList = headerComponent?.querySelector('overflow-list');
-          const hasReachedMinimum = overflowList && overflowList.hasAttribute('minimum-reached');
-          headerComponent.dataset.menuStyle = isTouchDevice || hasReachedMinimum ? 'drawer' : 'menu';
+          const isTouchDevice = document.querySelector('#header-component');
+          if (headerComponent) {
+            const isTouchDevice = 'ontouchstart' in window && navigator.maxTouchPoints > 0;
+            const overflowList = headerComponent?.querySelector('overflow-list');
+            const hasReachedMinimum = overflowList && overflowList.hasAttribute('minimum-reached');
+            headerComponent.dataset.menuStyle = isTouchDevice || hasReachedMinimum ? 'drawer' : 'menu';
+          }
         }
       })();
     </script>
