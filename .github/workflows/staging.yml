@@ -1,19 +1,8 @@
 name: Deploy Studio theme (staging)
 
-# Pushes the PR head (or the dispatched branch) to a persistent DEVELOPMENT
-# theme on u5rtvy-0a so reviewers can preview the change before it
-# auto-deploys to LIVE on merge to main.
-#
-# Architecture (v2, 2026-05-25): uses Shopify CLI v4's `--development -c <ctx>`
-# pattern. The development theme is auto-created on first push if it doesn't
-# exist, and reused on every subsequent push with the same context name. This
-# eliminates the previous SHOPIFY_THEME_ID_STAGING secret requirement.
-#
-# Caveat: Shopify auto-deletes development themes after 7 days of inactivity.
-# Since this workflow runs on every PR, the theme stays alive as long as the
-# team is shipping. If staging goes dark for 7+ days, the next PR push just
-# recreates it under the same context name and the URL changes — the workflow
-# always uses the freshly-resolved ID, so PR comments stay accurate.
+# Pushes the PR head (or main on dispatch) to a persistent DEVELOPMENT theme
+# on u5rtvy-0a so reviewers can preview the change before it auto-deploys to
+# LIVE on merge to main.
 
 on:
   pull_request:
@@ -29,19 +18,12 @@ on:
       - "snippets/**"
       - "templates/**"
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch / tag / SHA to push to staging"
-        required: false
-        default: ""
 
 permissions:
   contents: read
   pull-requests: write
 
 concurrency:
-  # One staging push at a time per PR (or per branch on dispatch). Cancel
-  # in-flight pushes when a new commit arrives — last commit wins on staging.
   group: shopify-theme-staging-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -65,7 +47,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.ref || github.head_ref || github.ref }}
+          ref: ${{ github.head_ref || github.ref }}
 
       - name: Setup Node
         if: steps.check.outputs.ready == 'true'
@@ -102,8 +84,6 @@ jobs:
           SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
         run: |
           set -e
-          # --development -c staging-auto creates/reuses a development theme
-          # tied to the "staging-auto" context name. No --theme ID required.
           shopify theme push \
             --path . \
             --development \
@@ -114,7 +94,6 @@ jobs:
           theme_id=$(python3 -c "
           import json
           d = json.load(open('/tmp/push.json'))
-          # Output shape: {theme: {id, name, role, ...}} OR {id, name, role}
           tid = (d.get('theme') or {}).get('id') or d.get('id')
           print(tid or '')
           ")
@@ -125,7 +104,7 @@ jobs:
           fi
           echo "theme_id=$theme_id" >> "$GITHUB_OUTPUT"
 
-      - name: Emit preview URL to job summary
+      - name: Emit preview URL
         if: steps.push.outputs.theme_id != ''
         env:
           THEME_ID: ${{ steps.push.outputs.theme_id }}
@@ -164,7 +143,6 @@ jobs:
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.repo.repo,
               issue_number: context.issue.number,
               body,
             });
