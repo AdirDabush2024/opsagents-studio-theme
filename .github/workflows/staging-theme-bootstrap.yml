@@ -78,7 +78,7 @@ jobs:
             echo "found_id=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Push new unpublished theme
+      - name: Push new unpublished theme (named 'Staging (auto)' at creation)
         id: push
         if: steps.existing.outputs.found_id == '' || github.event.inputs.force_new == 'true'
         env:
@@ -86,7 +86,9 @@ jobs:
           SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
         run: |
           set -e
-          shopify theme push --path . --unpublished --json > /tmp/push.json 2> /tmp/push.err || {
+          # --theme-name is required when --unpublished is used non-interactively;
+          # otherwise the CLI tries to prompt for a name and fails in CI.
+          shopify theme push --path . --unpublished --theme-name "Staging (auto)" --json > /tmp/push.json 2> /tmp/push.err || {
             echo "push failed; stderr:"
             cat /tmp/push.err
             exit 1
@@ -95,7 +97,7 @@ jobs:
           new_id=$(python3 -c "
           import json
           d = json.load(open('/tmp/push.json'))
-          # Output shape: {theme: {id, name, role, ...}}
+          # Output shape: {theme: {id, name, role, ...}} OR {id, name, role}
           tid = (d.get('theme') or {}).get('id') or d.get('id')
           print(tid or '')
           ")
@@ -105,14 +107,6 @@ jobs:
             exit 1
           fi
           echo "new_id=$new_id" >> "$GITHUB_OUTPUT"
-
-      - name: Rename new theme to 'Staging (auto)'
-        if: steps.push.outputs.new_id != ''
-        env:
-          SHOPIFY_FLAG_STORE: u5rtvy-0a.myshopify.com
-          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
-        run: |
-          shopify theme rename --theme "${{ steps.push.outputs.new_id }}" --name "Staging (auto)"
 
       - name: Emit the result for the operator
         env:
