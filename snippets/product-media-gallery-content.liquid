@@ -45,26 +45,33 @@
     assign mobile_controls_on_media = true
   endif
 
+  # Resolve the desktop control style: switch dots → counter when there are too many images to fit.
+  assign slideshow_controls_style = block_settings.slideshow_controls_style
+  if slideshow_controls_style == 'dots' and selected_product.media.size > 15
+    assign slideshow_controls_style = 'counter'
+  endif
+
+  # Resolve the mobile control style: always switch dots → counter on mobile, since a row of dots
+  # overflows narrow viewports even at counts well below the desktop threshold.
+  assign slideshow_mobile_controls_style = block_settings.slideshow_mobile_controls_style
+  if slideshow_mobile_controls_style == 'dots'
+    assign slideshow_mobile_controls_style = 'counter'
+  endif
+
   assign render_slideshow_controls = false
 
-  if media_presentation == 'carousel' or block_settings.slideshow_controls_style == block_settings.slideshow_mobile_controls_style
+  if media_presentation == 'carousel' or slideshow_controls_style == slideshow_mobile_controls_style
     assign render_slideshow_controls = true
   endif
 
   assign render_mobile_slideshow_controls = false
 
-  if block_settings.slideshow_controls_style != block_settings.slideshow_mobile_controls_style
+  if slideshow_controls_style != slideshow_mobile_controls_style
     assign slideshow_controls_class = 'mobile:hidden'
 
-    if block_settings.slideshow_mobile_controls_style != 'hint'
+    if slideshow_mobile_controls_style != 'hint'
       assign render_mobile_slideshow_controls = true
     endif
-  endif
-
-  assign slideshow_controls_style = block_settings.slideshow_controls_style
-  # Use a counter instead of dots when there are many images to avoid cropping/overflow.
-  if slideshow_controls_style == 'dots' and selected_product.media.size > 15
-    assign slideshow_controls_style = 'counter'
   endif
 
   assign render_slideshow_arrows = false
@@ -416,7 +423,7 @@
         {% if render_mobile_slideshow_controls %}
           {%- render 'slideshow-controls',
             class: 'desktop:hidden media-gallery__mobile-controls',
-            style: block_settings.slideshow_mobile_controls_style,
+            style: slideshow_mobile_controls_style,
             item_count: sorted_media.size,
             thumbnails: sorted_media,
             controls_on_media: mobile_controls_on_media,
