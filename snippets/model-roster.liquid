@@ -1,0 +1,425 @@
+{% doc %}
+  AI Model Photo gallery roster — single source of truth, driven by the alt text
+  on each image of the `ai-model-photo` product's media.
+
+  Replaces:
+    - the hand-typed `model_data` string + per-card `model_card` render in
+      `sections/studio-landing.liquid` (homepage half), and
+    - the hand-typed `models` string in `templates/page.model-gallery.liquid`
+      (separate cleanup; this card only rewires the homepage surface).
+
+  Parser is resilient to BOTH alt-text formats so the roster never goes blank
+  while Michal enriches the 38 product images incrementally:
+
+    Slice 1 / legacy (today's state):
+      "Woman Model #1 (4 (1).png)"            → first word is category, rest ignored
+      "Man M3.png"                            → "Man" → category=men, name="Man Model #N"
+
+    Slice 2 / enriched (Trello card #129):
+      "Angela | women | editorial,luxury | top"
+       Name   | category | styles            | badge
+
+  Category values normalize singular → plural (woman/man/boy/girl → women/men/boys/girls).
+  Style values are free-form (Michal picks the vocabulary).
+  Badge values: top | hot | new | (blank).
+
+  Cards expose `data-category` and `data-style` for the filter JS; filters AND together.
+
+  --- CSS-variable contract (self-contained with fallbacks) ---
+  Every `var(--token, #fallback)` call below carries a literal fallback, so the
+  snippet renders correctly even when consumed outside `sections/studio-landing.liquid`
+  (which defines the full token set). Tokens consulted: `--brand`, `--brand-light`,
+  `--border`, `--border-light`, `--bg-card`, `--bg-overlay`, `--text-primary`,
+  `--text-sub`. No `.pricing-*` or other section-local class dependencies.
+
+  --- XSS posture ---
+  Every interpolation of operator-controlled alt text (`m_name`, `tag` chips, raw
+  `m_badge`) goes through `| escape`. The badge CLASS comes from a closed `case`
+  statement (`badge-top|hot|new`) so it cannot be poisoned via alt text.
+{% enddoc %}
+
+{%- liquid
+  assign model_product = all_products['ai-model-photo']
+  assign all_media = model_product.media
+
+  comment
+    Pre-scan: detect whether ANY image has styles, and build the unique-styles set.
+  endcomment
+  assign any_styled = false
+  assign all_styles_csv = ''
+  for m in all_media
+    assign alt_raw = m.alt | default: '' | strip
+    assign alt_parts = alt_raw | split: '|'
+    if alt_parts.size >= 3
+      assign styles_raw = alt_parts[2] | default: '' | strip
+      if styles_raw != ''
+        assign any_styled = true
+        assign style_list = styles_raw | split: ','
+        for s in style_list
+          assign s_clean = s | strip | downcase
+          if s_clean != ''
+            assign sep = ','
+            assign haystack = all_styles_csv | append: sep
+            assign needle = sep | append: s_clean | append: sep
+            unless haystack contains needle
+              assign all_styles_csv = all_styles_csv | append: sep | append: s_clean
+            endunless
+          endif
+        endfor
+      endif
+    endif
+  endfor
+  assign unique_styles = all_styles_csv | remove_first: ','
+
+  assign style_row_class = 'filter-row style-filter-row'
+  unless any_styled
+    assign style_row_class = 'filter-row style-filter-row style-filter-row--inert'
+  endunless
+-%}
+
+<div class="model-roster" id="model-roster">
+
+  <div class="roster-filter-bar">
+    <div class="filter-row category-filter-row" data-filter-axis="category">
+      <button type="button" class="filter-chip active" data-filter-value="all">All</button>
+      <button type="button" class="filter-chip" data-filter-value="women">Women</button>
+      <button type="button" class="filter-chip" data-filter-value="men">Men</button>
+      <button type="button" class="filter-chip" data-filter-value="boys">Boys</button>
+      <button type="button" class="filter-chip" data-filter-value="girls">Girls</button>
+    </div>
+    <div class="{{ style_row_class }}" id="roster-style-filter-row" data-filter-axis="style"
+         {%- unless any_styled %} aria-disabled="true" title="Style filter activates once images have style tags in their alt text"{%- endunless -%}>
+      <button type="button" class="filter-chip active" data-filter-value="all">
+        {%- if any_styled -%}All Styles{%- else -%}Styles — coming soon{%- endif -%}
+      </button>
+    </div>
+  </div>
+
+  <div class="model-roster-grid" id="model-roster-grid">
+    {%- for m in all_media -%}
+      {%- liquid
+        assign alt_raw = m.alt | default: '' | strip
+        assign alt_parts = alt_raw | split: '|'
+        assign m_name = ''
+        assign m_category_raw = ''
+        assign m_styles_raw = ''
+        assign m_badge = ''
+
+        if alt_parts.size >= 2
+          assign m_name = alt_parts[0] | strip
+          assign m_category_raw = alt_parts[1] | strip | downcase
+          assign m_styles_raw = alt_parts[2] | default: '' | strip
+          assign m_badge = alt_parts[3] | default: '' | strip | downcase
+        else
+          assign alt_words = alt_raw | split: ' '
+          assign first_word = alt_words[0] | default: '' | strip | downcase
+          assign m_category_raw = first_word
+        endif
+
+        if m_name == ''
+          assign placeholder_n = forloop.index
+          if m_category_raw == ''
+            assign m_name = 'Model #' | append: placeholder_n
+          else
+            assign m_name = m_category_raw | capitalize | append: ' Model #' | append: placeholder_n
+          endif
+        endif
+
+        assign m_category = m_category_raw
+        case m_category_raw
+          when 'woman', 'women'
+            assign m_category = 'women'
+          when 'man', 'men'
+            assign m_category = 'men'
+          when 'boy', 'boys'
+            assign m_category = 'boys'
+          when 'girl', 'girls'
+            assign m_category = 'girls'
+        endcase
+
+        assign styles_clean = ''
+        if m_styles_raw != ''
+          assign style_list = m_styles_raw | split: ','
+          for s in style_list
+            assign s_clean = s | strip | downcase
+            if s_clean != ''
+              assign styles_clean = styles_clean | append: ' ' | append: s_clean
+            endif
+          endfor
+          assign styles_clean = styles_clean | strip
+        endif
+
+        comment
+          badge_class is the ONLY thing that touches the class attribute, and it's
+          derived through a closed case-set — alt text cannot inject arbitrary class
+          tokens (defense in depth on top of `| escape` elsewhere).
+        endcomment
+        assign badge_label = ''
+        assign badge_class = ''
+        case m_badge
+          when 'top'
+            assign badge_label = 'Top Pick'
+            assign badge_class = 'badge-top'
+          when 'hot'
+            assign badge_label = 'Hot'
+            assign badge_class = 'badge-hot'
+          when 'new'
+            assign badge_label = 'New'
+            assign badge_class = 'badge-new'
+        endcase
+
+        assign palette_n = forloop.index0 | modulo: 7 | plus: 1
+        assign palette = 'p' | append: palette_n
+        assign model_slug = m_name | downcase | replace: ' ', '-' | replace: '#', ''
+      -%}
+
+      <div class="model-card studio-model-card model-card--fade"
+           data-category="{{ m_category | escape }}"
+           data-style="{{ styles_clean | escape }}"
+           data-name="{{ m_name | escape }}">
+        <div class="model-avatar {{ palette }}">
+          {%- if m -%}
+            {{ m
+              | image_url: width: 540
+              | image_tag:
+                  class: 'model-img',
+                  alt: m_name,
+                  loading: 'lazy',
+                  widths: '180,240,360,540,720',
+                  sizes: '(min-width: 1024px) 240px, (min-width: 640px) 33vw, 50vw' }}
+          {%- else -%}
+            <div class="model-avatar-inner"><div class="model-silhouette" aria-hidden="true">&#x1F464;</div></div>
+          {%- endif -%}
+          <div class="model-overlay" aria-hidden="true"></div>
+          {%- if badge_label != '' -%}
+            <span class="model-badge {{ badge_class }}">{{ badge_label }}</span>
+          {%- endif -%}
+        </div>
+        <div class="model-info">
+          <div class="model-name">{{ m_name | escape }}</div>
+          {%- if styles_clean != '' -%}
+            <div class="model-tags">
+              {%- assign tag_list = styles_clean | split: ' ' -%}
+              {%- for tag in tag_list -%}
+                <span class="model-tag">{{ tag | escape }}</span>
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+          <a class="model-select-btn"
+             href="/products/ai-model-photo?model={{ model_slug | url_encode }}"
+             aria-label="Order with {{ m_name | escape }}">Order with {{ m_name | escape }} →</a>
+        </div>
+      </div>
+    {%- endfor -%}
+  </div>
+
+  <script type="application/json" id="model-roster-style-set">{{ unique_styles | split: ',' | json }}</script>
+
+  <script>
+    (function () {
+      var root = document.getElementById('model-roster');
+      if (!root) return;
+
+      // --- Style chips: lazy-activate the row when alt-text data lands ---
+      var styleRow = root.querySelector('#roster-style-filter-row');
+      var dataEl = root.querySelector('#model-roster-style-set');
+      var styles = [];
+      if (dataEl) {
+        try { styles = JSON.parse(dataEl.textContent) || []; } catch (e) { styles = []; }
+      }
+      if (styleRow && styles.length) {
+        styleRow.classList.remove('style-filter-row--inert');
+        styleRow.removeAttribute('aria-disabled');
+        styleRow.removeAttribute('title');
+        var allBtn = styleRow.querySelector('.filter-chip');
+        if (allBtn) allBtn.textContent = 'All Styles';
+        styles.forEach(function (s) {
+          if (!s) return;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'filter-chip';
+          btn.dataset.filterValue = s;
+          // textContent (not innerHTML) — defense in depth on the operator-supplied chip label.
+          btn.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+          styleRow.appendChild(btn);
+        });
+      }
+
+      // --- Filter wiring ---
+      var state = { category: 'all', style: 'all' };
+      var grid = root.querySelector('#model-roster-grid');
+      if (!grid) return;
+
+      function applyFilter() {
+        var cards = grid.querySelectorAll('.model-card');
+        cards.forEach(function (card) {
+          var cat = card.getAttribute('data-category') || '';
+          var stylesAttr = (card.getAttribute('data-style') || '').split(/\s+/).filter(Boolean);
+          var catOk = state.category === 'all' || cat === state.category;
+          var styleOk = state.style === 'all' || stylesAttr.indexOf(state.style) !== -1;
+          card.hidden = !(catOk && styleOk);
+        });
+      }
+
+      root.querySelectorAll('.filter-row').forEach(function (row) {
+        var axis = row.getAttribute('data-filter-axis');
+        if (!axis) return;
+        row.addEventListener('click', function (e) {
+          if (row.getAttribute('aria-disabled') === 'true') return;
+          var btn = e.target.closest('.filter-chip');
+          if (!btn || !row.contains(btn)) return;
+          row.querySelectorAll('.filter-chip').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          state[axis] = btn.dataset.filterValue || 'all';
+          applyFilter();
+        });
+      });
+
+      applyFilter();
+
+      // --- Entrance animation: fade + lift cards as they scroll into view ---
+      // Restores parity with the original hand-typed personas block in
+      // sections/studio-landing.liquid which used an IntersectionObserver hook.
+      // Safe no-op (cards just show immediately) when IntersectionObserver is
+      // unavailable; `prefers-reduced-motion` shortens the transition.
+      var fadeCards = grid.querySelectorAll('.model-card--fade');
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+        fadeCards.forEach(function (card, i) {
+          // Tiny stagger keeps it from looking like one synchronous flash.
+          card.style.setProperty('--fade-delay', (i % 8 * 40) + 'ms');
+          io.observe(card);
+        });
+      } else {
+        fadeCards.forEach(function (card) { card.classList.add('is-visible'); });
+      }
+    })();
+  </script>
+
+</div>
+
+{% stylesheet %}
+  .model-roster { width: 100%; }
+  .model-roster .roster-filter-bar {
+    display: flex; flex-direction: column; gap: 10px;
+    margin: 0 auto 24px; padding: 0 12px; max-width: 1200px;
+  }
+  .model-roster .filter-row {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  }
+  .model-roster .filter-row[hidden] { display: none; }
+  .model-roster .style-filter-row--inert .filter-chip {
+    opacity: 0.45; cursor: not-allowed;
+  }
+  .model-roster .filter-chip {
+    padding: 6px 14px; border-radius: 999px;
+    border: 1px solid var(--border-light, #2a2a45);
+    background: var(--bg-card, #111120);
+    color: var(--text-sub, #9898b8);
+    font-size: 12px; font-weight: 600; letter-spacing: .05em;
+    cursor: pointer; transition: .2s all;
+    font-family: inherit;
+  }
+  .model-roster .filter-chip:hover {
+    border-color: var(--brand-light, #9f67ff);
+    color: var(--text-primary, #f0f0f4);
+  }
+  .model-roster .filter-chip.active {
+    background: var(--brand, #7c3aed);
+    color: #fff;
+    border-color: var(--brand, #7c3aed);
+  }
+  .model-roster .model-card[hidden] { display: none !important; }
+  .model-roster-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 16px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .model-roster .model-card { position: relative; }
+  .model-roster .model-avatar { position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 14px; }
+  .model-roster .model-avatar .model-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+    transition: transform 0.4s ease;
+  }
+  .model-roster .model-card:hover .model-avatar .model-img { transform: scale(1.04); }
+  .model-roster .model-name { font-size: 14px; font-weight: 700; margin-top: 10px; }
+  .model-roster .model-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .model-roster .model-tag {
+    padding: 2px 7px; border-radius: 4px; font-size: 9px; font-weight: 600;
+    letter-spacing: .06em; text-transform: uppercase;
+    background: var(--bg-overlay, #21213a); color: var(--text-sub, #9898b8);
+    border: 1px solid var(--border, #1e1e35);
+  }
+  .model-roster .model-select-btn {
+    display: inline-block;
+    margin-top: 10px; padding: 8px 12px; border-radius: 8px; font-size: 12px;
+    font-weight: 600; text-align: center; text-decoration: none;
+    border: 1px solid var(--border-light, #2a2a45);
+    color: var(--text-sub, #9898b8);
+    transition: .2s all;
+  }
+  .model-roster .model-card:hover .model-select-btn {
+    background: var(--brand, #7c3aed); color: #fff; border-color: var(--brand, #7c3aed);
+  }
+
+  /* Entrance animation — mirrors the IntersectionObserver fade-up used by the
+     original hand-typed personas block this snippet replaced. */
+  .model-roster .model-card--fade {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 0.45s ease-out, transform 0.45s ease-out;
+    transition-delay: var(--fade-delay, 0ms);
+    will-change: opacity, transform;
+  }
+  .model-roster .model-card--fade.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+  /* Accessibility — honor reduced-motion: skip the slide, keep the fade only. */
+  @media (prefers-reduced-motion: reduce) {
+    .model-roster .model-card--fade {
+      transform: none;
+      transition: opacity 0.2s ease-out;
+    }
+    .model-roster .model-card--fade.is-visible { transform: none; }
+  }
+
+  @media (max-width: 640px) {
+    .model-roster-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  /* --- Portability rules: badge / overlay / silhouette / palette ---
+     Copied INTO the snippet so it renders correctly anywhere `model-roster` is
+     used, not only inside sections/studio-landing.liquid. Scoped under
+     `.model-roster` so they can't collide with the parent section's own copies. */
+  .model-roster .model-silhouette { font-size: 72px; opacity: .25; }
+  .model-roster .model-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 60%;
+    background: linear-gradient(to top, var(--bg-raised, #0d1117) 0%, transparent 100%);
+  }
+  .model-roster .model-badge {
+    position: absolute; top: 10px; right: 10px;
+    padding: 3px 8px; border-radius: 6px; font-size: 9px; font-weight: 700;
+    letter-spacing: .1em; text-transform: uppercase;
+  }
+  .model-roster .badge-top { background: rgba(124,58,237,0.15); color: #9f67ff; border: 1px solid rgba(124,58,237,0.3); }
+  .model-roster .badge-hot { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+  .model-roster .badge-new { background: rgba(16,185,129,0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+  .model-roster .p1 { background: linear-gradient(160deg, #2d1b69 0%, #1a0d3f 100%); }
+  .model-roster .p2 { background: linear-gradient(160deg, #1a2d1b 0%, #0d1f0e 100%); }
+  .model-roster .p3 { background: linear-gradient(160deg, #2d2a1b 0%, #1f1a0d 100%); }
+  .model-roster .p4 { background: linear-gradient(160deg, #1b2d2d 0%, #0d1f1f 100%); }
+  .model-roster .p5 { background: linear-gradient(160deg, #2d1b2d 0%, #1f0d1f 100%); }
+  .model-roster .p6 { background: linear-gradient(160deg, #1b1b2d 0%, #0d0d1f 100%); }
+  .model-roster .p7 { background: linear-gradient(160deg, #2d2d1b 0%, #1f1f0d 100%); }
+{% endstylesheet %}

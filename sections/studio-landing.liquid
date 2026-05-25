@@ -405,7 +405,7 @@
     .badge-new  { background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); }
     .badge-hot  { background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); }
     .badge-top  { background:rgba(124,58,237,0.15); color:#9f67ff; border:1px solid rgba(124,58,237,0.3); }
-  
+
 </style>
 
 
@@ -436,7 +436,7 @@
     Your Products.<br /><span>Worn by AI Models.</span>
   </h1>
   <p class="hero-sub animate-fade d-2">
-    Upload a white-background product photo. Choose from 20 diverse AI models.
+    Upload a white-background product photo. Choose from our diverse roster of AI models.
     Get back professional model photos in 3 business days — starting at $6.
   </p>
   <div class="hero-actions animate-fade d-3">
@@ -465,9 +465,10 @@
 </section>
 
 <!-- STATS BAR -->
+{%- assign roster_count = all_products['ai-model-photo'].media.size -%}
 <div class="stats-bar">
   <div class="stat-item animate-fade">
-    <div class="stat-num">20+</div>
+    <div class="stat-num">{{ roster_count }}+</div>
     <div class="stat-label">Diverse AI Models</div>
   </div>
   <div class="stat-item animate-fade d-1">
@@ -504,8 +505,8 @@
         <div class="step-num">2</div>
         <div class="step-icon">👤</div>
         <div class="step-title">Pick Your AI Model</div>
-        <p class="step-desc">Browse our gallery of 20 diverse AI models — different ethnicities, body types, and style vibes. Pick the one that fits your brand.</p>
-        <span class="step-tag">20 models available</span>
+        <p class="step-desc">Browse our gallery of diverse AI models — different ethnicities, body types, and style vibes. Pick the one that fits your brand.</p>
+        <span class="step-tag">Filter by category &amp; style</span>
       </div>
       <div class="step-card animate-fade d-3">
         <div class="step-num">3</div>
@@ -523,64 +524,19 @@
   <div style="max-width:1200px;margin:0 auto;">
     <div class="section-header animate-fade">
       <div class="section-kicker">AI Model Roster</div>
-      <h2 class="section-title">20 diverse AI models to choose from</h2>
-      <p class="section-sub">Every model is AI-generated, inclusive, and ready to wear your collection. Select a model when you place your order.</p>
+      <h2 class="section-title">Diverse AI models to choose from</h2>
+      <p class="section-sub">Every model is AI-generated, inclusive, and ready to wear your collection. Filter by category — and by style, once the roster's image alt text is enriched.</p>
     </div>
     {%- comment -%}
-      Card #65 (homepage half) — server-rendered model gallery.
-      Replaces the prior `<div id="models-grid"></div>` + JS `renderModels()` pattern.
-      Curated personas (Sofia, Aisha, Mei, …) each map to one product media on
-      all_products['ai-model-photo']. When the product has fewer than 20 media,
-      remaining cards fall back to a silhouette via the snippet's nil-media branch.
+      Card #126 (Slice 1) + Card #129 (Slice 2) — homepage gallery now renders from
+      the shared `model-roster` snippet, which loops the `ai-model-photo` product's
+      media and parses each image's alt text. Parser is resilient to both the
+      legacy single-word category format ("Woman Model #1") and the enriched
+      "Name | category | styles | badge" format Michal types in Shopify admin.
+      Killed the prior 20-persona hand-typed `model_data` string + the index-match
+      bug from Card #65.
     {%- endcomment -%}
-    {%- liquid
-      assign model_product = all_products['ai-model-photo']
-      assign all_media = model_product.media
-
-      assign model_data = 'Sofia|Mediterranean|Editorial|luxury,editorial|p1|top'
-      assign model_data = model_data | append: '||Aisha|West African|Bold|streetwear,bold|p2|hot'
-      assign model_data = model_data | append: '||Mei|East Asian|Minimalist|minimal,clean|p6|new'
-      assign model_data = model_data | append: '||Priya|South Asian|Vibrant|vibrant,fashion|p3|'
-      assign model_data = model_data | append: '||Luna|Latina|Casual-Chic|casual,chic|p5|hot'
-      assign model_data = model_data | append: '||Zara|Middle Eastern|Luxury|luxury,modest|p1|top'
-      assign model_data = model_data | append: '||Maya|Black American|Streetwear|streetwear,urban|p2|'
-      assign model_data = model_data | append: '||Isla|Northern European|Clean|minimal,classic|p4|new'
-      assign model_data = model_data | append: '||Nadia|Eastern European|Edgy|edgy,editorial|p6|'
-      assign model_data = model_data | append: '||Fatima|North African|Modest|modest,elegant|p3|new'
-      assign model_data = model_data | append: '||Yuna|Korean|K-Fashion|k-fashion,trendy|p5|hot'
-      assign model_data = model_data | append: '||Carmen|Spanish|Mediterranean|mediterranean,bold|p7|'
-      assign model_data = model_data | append: '||Asha|Ethiopian|High Fashion|high-fashion,elite|p1|top'
-      assign model_data = model_data | append: '||Lily|Australian|Casual|casual,beach|p4|'
-      assign model_data = model_data | append: '||Nia|Caribbean|Vibrant|vibrant,colorful|p2|new'
-      assign model_data = model_data | append: '||Hana|Japanese|Minimal|minimal,zen|p6|'
-      assign model_data = model_data | append: '||Valentina|Brazilian|Bold|bold,confident|p5|hot'
-      assign model_data = model_data | append: '||Sara|Scandinavian|Clean|clean,nordic|p4|'
-      assign model_data = model_data | append: '||Amara|Nigerian|Afropunk|afropunk,artistic|p2|top'
-      assign model_data = model_data | append: '||Elena|Russian|Editorial|editorial,sleek|p1|'
-      assign model_rows = model_data | split: '||'
-    -%}
-    <div class="models-grid" id="models-grid">
-      {%- for row in model_rows -%}
-        {%- assign parts = row | split: '|' -%}
-        {%- assign m_name = parts[0] -%}
-        {%- assign m_ethnicity = parts[1] -%}
-        {%- assign m_style = parts[2] -%}
-        {%- assign m_tags = parts[3] | split: ',' -%}
-        {%- assign m_palette = parts[4] -%}
-        {%- assign m_badge = parts[5] -%}
-        {%- assign m_media = all_media[forloop.index0] -%}
-        {%- render 'model_card',
-            media: m_media,
-            name: m_name,
-            ethnicity: m_ethnicity,
-            style: m_style,
-            tags: m_tags,
-            palette: m_palette,
-            badge: m_badge,
-            index: forloop.index0
-        -%}
-      {%- endfor -%}
-    </div>
+    {%- render 'model-roster' -%}
   </div>
 </div>
 
@@ -719,9 +675,10 @@
 </footer>
 
 <script>
-// Card #65 homepage gallery is now server-rendered via snippets/model_card.liquid
-// (Liquid for-loop over all_products['ai-model-photo'].media). Removed JS `models = [...]`
-// array and `renderModels()` to kill the hand-typed-data drift class behind #73 and #25.
+// Card #65 homepage gallery is now server-rendered.
+// Card #126 + #129 — gallery moved to snippets/model-roster.liquid; this script
+// just keeps the legacy `selectModel` exposed for any in-flight callers and
+// owns the FAQ + scroll animations the rest of this section relies on.
 
 function selectModel(name) {
   document.getElementById('pricing').scrollIntoView({ behavior:'smooth' });
