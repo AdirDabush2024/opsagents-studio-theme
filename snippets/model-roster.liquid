@@ -170,7 +170,15 @@
 
         assign palette_n = forloop.index0 | modulo: 7 | plus: 1
         assign palette = 'p' | append: palette_n
-        assign model_slug = m_name | downcase | replace: ' ', '-' | replace: '#', ''
+
+        comment
+          Slug = "<name>-<category>". Trailing -<category> disambiguates name
+          collisions across categories — the live catalog has Maya (women) AND
+          Maya (girls), and only `name` would map both to `maya`. The product
+          page's selected-model lookup applies the same formula.
+        endcomment
+        assign slug_base = m_name | downcase | replace: ' ', '-' | replace: '#', '' | replace: '.', ''
+        assign model_slug = slug_base | append: '-' | append: m_category
       -%}
 
       <div class="model-card studio-model-card model-card--fade"
@@ -205,9 +213,22 @@
               {%- endfor -%}
             </div>
           {%- endif -%}
-          <a class="model-select-btn"
-             href="/products/ai-model-photo?model={{ model_slug | url_encode }}"
-             aria-label="Order with {{ m_name | escape }}">Order with {{ m_name | escape }} →</a>
+          {%- comment -%}
+            Phase 2: if the matching ai_model metaobject exists, link to its
+            dedicated showroom page (/models/<handle>). Until Michal creates the
+            entries, fall back to the legacy product page so we never 404.
+            Lookup tries `shop.metaobjects.ai_model[model_slug]` first; nil → fallback.
+          {%- endcomment -%}
+          {%- assign model_meta = shop.metaobjects.ai_model[model_slug] -%}
+          {%- if model_meta != blank -%}
+            <a class="model-select-btn"
+               href="{{ model_meta.system.url }}"
+               aria-label="Order with {{ m_name | escape }}">Order with {{ m_name | escape }} →</a>
+          {%- else -%}
+            <a class="model-select-btn"
+               href="/products/ai-model-photo?model={{ model_slug | url_encode }}"
+               aria-label="Order with {{ m_name | escape }}">Order with {{ m_name | escape }} →</a>
+          {%- endif -%}
         </div>
       </div>
     {%- endfor -%}

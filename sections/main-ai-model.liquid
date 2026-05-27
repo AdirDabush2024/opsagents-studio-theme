@@ -1,0 +1,588 @@
+{% comment %}
+  AI Model Showroom — dedicated landing page for a single model.
+
+  Rendered automatically by Shopify at /models/<handle> when an `ai_model`
+  metaobject exists and the template `templates/metaobject.ai_model.json`
+  exists (this file's sibling).
+
+  Phase 2 of model-selection wiring — Card #131 (trello.com/c/xy3VCDfZ).
+  Supersedes Phase 1's `snippets/selected-model-injector.liquid`. Phase 1's
+  `?model=` query param on `/products/ai-model-photo` is kept as fallback by
+  `snippets/model-roster.liquid` until all 38 entries are created.
+
+  --- Metaobject schema required ---
+    type:           ai_model
+    plural_handle:  models  (controls the URL: /models/<entry-handle>)
+    storefront:     enabled
+    fields:
+      name      (single_line_text_field)  — required
+      category  (single_line_text_field)  — required, women/men/boys/girls
+      styles    (list.single_line_text_field) — optional
+      badge     (single_line_text_field)  — optional, top/hot/new
+      portraits (list.file_reference)     — required, one or more images
+      video     (file_reference)          — optional, mp4
+      tagline   (single_line_text_field)  — optional
+      featured  (boolean)                 — optional
+
+  --- Photo discipline ---
+  Renders ONLY the portraits that exist on the metaobject — no placeholder
+  "Coming Soon" tiles. A model with 1 portrait shows 1 image; a model with 5
+  shows 5. This matches the live data state where each model currently has
+  one photo (decision logged 2026-05-27).
+
+  --- Buy action ---
+  Adds `ai-model-photo` (default) or `ai-model-video` to cart with
+  `properties[Model]` set to the metaobject's name field. Variant IDs read
+  via `all_products['ai-model-photo'].selected_or_first_available_variant.id`
+  to stay resilient to product reconfiguration.
+{% endcomment %}
+
+{%- liquid
+  assign model = closest.metaobject
+  assign portraits = model.portraits.value
+  assign portraits_count = portraits.size
+
+  assign photo_product = all_products['ai-model-photo']
+  assign video_product = all_products['ai-model-video']
+  assign photo_variant_id = photo_product.selected_or_first_available_variant.id
+  assign video_variant_id = video_product.selected_or_first_available_variant.id
+
+  assign photo_price_amount = photo_product.selected_or_first_available_variant.price | money
+  assign video_price_amount = video_product.selected_or_first_available_variant.price | money
+  if photo_price_amount == ''
+    assign photo_price_amount = '$6.00'
+  endif
+  if video_price_amount == ''
+    assign video_price_amount = '$30.00'
+  endif
+
+  assign style_list = model.styles.value | default: empty
+-%}
+
+<section class="ai-model-page color-{{ settings.popover_color_scheme | default: 'scheme-1' }}">
+
+  <nav class="ai-model-breadcrumb" aria-label="Breadcrumb">
+    <a href="{{ routes.root_url }}">Home</a>
+    <span aria-hidden="true">›</span>
+    <a href="{{ routes.root_url }}#models">AI Models</a>
+    <span aria-hidden="true">›</span>
+    <span aria-current="page">{{ model.name.value | escape }}</span>
+  </nav>
+
+  <div class="ai-model-layout">
+
+    {%- comment -%} Left: thumbnail rail (only renders if 2+ portraits exist) {%- endcomment -%}
+    {%- if portraits_count > 1 -%}
+      <aside class="ai-model-thumbs" aria-label="Model views">
+        {%- for portrait in portraits -%}
+          <button type="button"
+                  class="ai-model-thumb{% if forloop.first %} is-active{% endif %}"
+                  data-thumb-index="{{ forloop.index0 }}"
+                  aria-label="View {{ forloop.index }} of {{ portraits_count }}">
+            {{ portrait | image_url: width: 200 | image_tag: loading: 'lazy', widths: '120,200,300', sizes: '88px', alt: model.name.value }}
+          </button>
+        {%- endfor -%}
+      </aside>
+    {%- endif -%}
+
+    {%- comment -%} Center: main gallery {%- endcomment -%}
+    <div class="ai-model-gallery{% if portraits_count <= 1 %} ai-model-gallery--single{% endif %}">
+      {%- for portrait in portraits -%}
+        <figure class="ai-model-gallery-slide{% if forloop.first %} is-active{% endif %}"
+                data-slide-index="{{ forloop.index0 }}">
+          {{
+            portrait
+            | image_url: width: 1200
+            | image_tag:
+                loading: 'eager',
+                fetchpriority: 'high',
+                widths: '480,720,960,1200,1600',
+                sizes: '(min-width: 1100px) 480px, 100vw',
+                alt: model.name.value
+          }}
+        </figure>
+      {%- endfor -%}
+      {%- if portraits_count == 0 -%}
+        <div class="ai-model-gallery-empty">No portraits available yet.</div>
+      {%- endif -%}
+      {%- if portraits_count >= 1 -%}
+        {%- comment -%}
+          Arrows cycle within the current model's portraits. With one portrait,
+          the cycle wraps back to the same image; the fade animation still
+          runs so the click feels responsive. Model-to-model navigation is the
+          homepage roster's job, not this page's.
+        {%- endcomment -%}
+        <div class="ai-model-gallery-nav">
+          <button type="button" data-gallery-step="-1" aria-label="Previous image">‹</button>
+          <button type="button" data-gallery-step="1" aria-label="Next image">›</button>
+        </div>
+      {%- endif -%}
+    </div>
+
+    {%- comment -%} Right: buy box {%- endcomment -%}
+    <aside class="ai-model-buy">
+      <div class="ai-model-eyebrow">
+        <span class="ai-model-eyebrow-dot" aria-hidden="true"></span>
+        <span>{{ model.category.value | upcase }} · AI MODEL</span>
+      </div>
+
+      <h1 class="ai-model-name">{{ model.name.value | escape }}</h1>
+
+      {%- if model.tagline.value != blank -%}
+        <p class="ai-model-tagline">{{ model.tagline.value | escape }}</p>
+      {%- elsif style_list != empty -%}
+        <p class="ai-model-tagline">
+          {%- for s in style_list -%}{{ s | capitalize }}{%- unless forloop.last %} · {% endunless -%}{%- endfor -%}
+        </p>
+      {%- endif -%}
+
+      <div class="ai-model-price-row">
+        <span class="ai-model-price" data-price-display>{{ photo_price_amount }}</span>
+        <span class="ai-model-price-meta">delivered in 3 business days</span>
+      </div>
+
+      <hr class="ai-model-divider">
+
+      <form action="{{ routes.cart_add_url }}" method="post" enctype="multipart/form-data" data-type="add-to-cart-form" class="ai-model-form">
+
+        <div class="ai-model-section-label">Choose deliverable</div>
+        <div class="ai-model-choice-grid" role="radiogroup" aria-label="Deliverable type">
+          <button type="button"
+                  class="ai-model-choice is-active"
+                  data-variant-id="{{ photo_variant_id }}"
+                  data-price="{{ photo_price_amount }}"
+                  role="radio"
+                  aria-checked="true">
+            <span class="ai-model-choice-label">Photo</span>
+            <span class="ai-model-choice-price">{{ photo_price_amount }}</span>
+            <span class="ai-model-choice-meta">one high-res shot</span>
+          </button>
+          {%- if video_variant_id -%}
+            <button type="button"
+                    class="ai-model-choice"
+                    data-variant-id="{{ video_variant_id }}"
+                    data-price="{{ video_price_amount }}"
+                    role="radio"
+                    aria-checked="false">
+              <span class="ai-model-choice-label">Video</span>
+              <span class="ai-model-choice-price">{{ video_price_amount }}</span>
+              <span class="ai-model-choice-meta">one short clip</span>
+            </button>
+          {%- endif -%}
+        </div>
+
+        <div class="ai-model-section-label" style="margin-top:20px;">Quantity</div>
+        <div class="ai-model-qty">
+          <button type="button" aria-label="Decrease quantity" data-qty-step="-1">−</button>
+          <input type="number" name="quantity" value="1" min="1" max="99" readonly>
+          <button type="button" aria-label="Increase quantity" data-qty-step="1">+</button>
+        </div>
+
+        <input type="hidden" name="id" value="{{ photo_variant_id }}" data-variant-input>
+        <input type="hidden" name="properties[Model]" value="{{ model.name.value | escape }}">
+        <input type="hidden" name="properties[Model handle]" value="{{ model.system.handle }}">
+
+        <div class="ai-model-cta-stack">
+          <button type="submit" class="ai-model-cta ai-model-cta--primary">
+            <span aria-hidden="true">🛒</span> Add to Cart
+          </button>
+        </div>
+
+        <div class="ai-model-trust">
+          <span>✓ Commercial rights</span>
+          <span>✓ One free revision</span>
+          <span>✓ 3-day delivery</span>
+        </div>
+      </form>
+    </aside>
+
+    {%- comment -%} About + tags (full width below the layout) {%- endcomment -%}
+    <div class="ai-model-about">
+      <h2>About {{ model.name.value | escape }}</h2>
+      <p>An AI-generated {{ model.category.value | downcase | replace: 's', '' | append: '' }} model designed for clothing brands. Studio-grade output — same lighting, framing, and skin tones a $1,500 photoshoot delivers, for {{ photo_price_amount }}. Pick {{ model.name.value | escape }} and your product photo will come back ready for your storefront, Instagram, ads, and email campaigns within 3 business days.</p>
+
+      <div class="ai-model-tags">
+        <span class="ai-model-tag ai-model-tag--category">{{ model.category.value | downcase }}</span>
+        {%- for s in style_list -%}
+          <span class="ai-model-tag">{{ s | downcase }}</span>
+        {%- endfor -%}
+      </div>
+    </div>
+  </div>
+
+  {%- comment -%} Optional video clip — only renders if attached {%- endcomment -%}
+  {%- if model.video.value != blank -%}
+    <div class="ai-model-video">
+      <video src="{{ model.video.value.sources[0].url }}"
+             controls
+             playsinline
+             preload="metadata"
+             aria-label="{{ model.name.value | escape }} video"></video>
+    </div>
+  {%- endif -%}
+
+</section>
+
+<script>
+  (function() {
+    var root = document.querySelector('.ai-model-page');
+    if (!root) return;
+
+    // Gallery state — index of currently shown portrait (0-based).
+    var thumbs = root.querySelectorAll('.ai-model-thumb');
+    var slides = root.querySelectorAll('.ai-model-gallery-slide');
+    var slidesArr = Array.prototype.slice.call(slides);
+    var totalSlides = slidesArr.length;
+    var currentSlide = 0;
+
+    function activateSlide(idx) {
+      if (totalSlides === 0) return;
+      // Wrap around in both directions — supports the 1-portrait infinite
+      // loop case where idx stays at 0 but the fade still re-runs.
+      idx = ((idx % totalSlides) + totalSlides) % totalSlides;
+
+      thumbs.forEach(function(b) { b.classList.remove('is-active'); });
+      var thumb = root.querySelector('.ai-model-thumb[data-thumb-index="' + idx + '"]');
+      if (thumb) thumb.classList.add('is-active');
+
+      slidesArr.forEach(function(s) {
+        s.classList.remove('is-active');
+        s.classList.remove('is-fading');
+      });
+
+      var target = slidesArr[idx];
+      if (target) {
+        target.classList.add('is-active');
+        // Force a reflow so the fade animation re-runs on identical-image clicks.
+        void target.offsetWidth;
+        target.classList.add('is-fading');
+      }
+      currentSlide = idx;
+    }
+
+    thumbs.forEach(function(t) {
+      t.addEventListener('click', function() {
+        var idx = parseInt(t.dataset.thumbIndex, 10);
+        activateSlide(idx);
+      });
+    });
+
+    root.querySelectorAll('[data-gallery-step]').forEach(function(b) {
+      b.addEventListener('click', function() {
+        var step = parseInt(b.dataset.galleryStep, 10) || 0;
+        activateSlide(currentSlide + step);
+      });
+    });
+
+    // Deliverable choice (Photo / Video) → swaps variant id + displayed price
+    var choices = root.querySelectorAll('.ai-model-choice');
+    var variantInput = root.querySelector('[data-variant-input]');
+    var priceDisplay = root.querySelector('[data-price-display]');
+    choices.forEach(function(c) {
+      c.addEventListener('click', function() {
+        choices.forEach(function(b) { b.classList.remove('is-active'); b.setAttribute('aria-checked', 'false'); });
+        c.classList.add('is-active');
+        c.setAttribute('aria-checked', 'true');
+        if (variantInput) variantInput.value = c.dataset.variantId;
+        if (priceDisplay) priceDisplay.textContent = c.dataset.price;
+      });
+    });
+
+    // Quantity controls
+    var qty = root.querySelector('input[name="quantity"]');
+    root.querySelectorAll('[data-qty-step]').forEach(function(b) {
+      b.addEventListener('click', function() {
+        if (!qty) return;
+        var step = parseInt(b.dataset.qtyStep, 10) || 0;
+        var next = (parseInt(qty.value, 10) || 1) + step;
+        if (next < 1) next = 1;
+        if (next > 99) next = 99;
+        qty.value = next;
+      });
+    });
+  })();
+</script>
+
+{% stylesheet %}
+  .ai-model-page {
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 0 40px 80px;
+  }
+
+  .ai-model-breadcrumb {
+    padding: 24px 0;
+    font-size: 13px;
+    color: rgb(var(--color-foreground-rgb) / 0.6);
+  }
+  .ai-model-breadcrumb a { color: inherit; text-decoration: none; }
+  .ai-model-breadcrumb a:hover { color: rgb(var(--color-foreground-rgb)); }
+  .ai-model-breadcrumb span[aria-hidden] { margin: 0 8px; opacity: 0.5; }
+  .ai-model-breadcrumb [aria-current] { color: rgb(var(--color-foreground-rgb)); font-weight: 500; }
+
+  .ai-model-layout {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 420px;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .ai-model-layout { grid-template-columns: 1fr; gap: 24px; }
+  }
+
+  .ai-model-thumbs {
+    display: flex; flex-direction: column; gap: 8px;
+    align-self: start;
+  }
+  @media (max-width: 1100px) {
+    .ai-model-thumbs { flex-direction: row; overflow-x: auto; }
+  }
+  .ai-model-thumb {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    background: rgb(var(--color-foreground-rgb) / 0.04);
+    overflow: hidden;
+    cursor: pointer;
+    padding: 0;
+    transition: 0.15s border-color;
+  }
+  @media (max-width: 1100px) {
+    .ai-model-thumb { width: 80px; flex-shrink: 0; }
+  }
+  .ai-model-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ai-model-thumb.is-active {
+    border-color: rgb(var(--color-foreground-rgb));
+    box-shadow: 0 0 0 1px rgb(var(--color-foreground-rgb));
+  }
+
+  .ai-model-gallery {
+    position: relative;
+    max-width: 480px;
+    width: 100%;
+    margin: 0 auto;
+    aspect-ratio: 4 / 5;
+    border-radius: 18px;
+    background: rgb(var(--color-foreground-rgb) / 0.04);
+    overflow: hidden;
+  }
+  .ai-model-gallery--single { /* same; reserved hook */ }
+  .ai-model-gallery-slide {
+    position: absolute; inset: 0;
+    margin: 0;
+    opacity: 0; transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+  .ai-model-gallery-slide.is-active { opacity: 1; pointer-events: auto; }
+  .ai-model-gallery-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ai-model-gallery-slide.is-fading img {
+    animation: ai-model-fade 280ms ease-out;
+  }
+  @keyframes ai-model-fade {
+    0%   { opacity: 0.15; transform: scale(0.985); }
+    100% { opacity: 1;    transform: scale(1); }
+  }
+
+  .ai-model-gallery-nav {
+    position: absolute; bottom: 16px; right: 16px;
+    display: flex; gap: 8px; z-index: 2;
+  }
+  .ai-model-gallery-nav button {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: rgb(var(--color-background-rgb) / 0.7);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    color: rgb(var(--color-foreground-rgb));
+    font-size: 18px; cursor: pointer;
+    font-family: inherit;
+  }
+  .ai-model-gallery-nav button:hover {
+    background: rgb(var(--color-foreground-rgb) / 0.08);
+    border-color: rgb(var(--color-foreground-rgb));
+  }
+  .ai-model-gallery-empty {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: rgb(var(--color-foreground-rgb) / 0.5);
+    font-size: 14px;
+  }
+
+  .ai-model-buy {
+    padding: 12px 0;
+    position: sticky;
+    top: 88px;
+    align-self: start;
+  }
+  @media (max-width: 1100px) {
+    .ai-model-buy { position: static; }
+  }
+
+  .ai-model-eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgb(var(--color-foreground-rgb) / 0.05);
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.12);
+    font-size: 10px; font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgb(var(--color-foreground-rgb) / 0.65);
+    margin-bottom: 14px;
+  }
+  .ai-model-eyebrow-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #10b981;
+  }
+
+  .ai-model-name {
+    font-size: 36px; font-weight: 900;
+    letter-spacing: -0.02em; line-height: 1.05;
+    margin: 0 0 6px;
+  }
+  .ai-model-tagline {
+    font-size: 14px;
+    color: rgb(var(--color-foreground-rgb) / 0.65);
+    margin: 0 0 18px;
+  }
+
+  .ai-model-price-row {
+    display: flex; align-items: baseline; gap: 12px;
+    margin-bottom: 24px;
+  }
+  .ai-model-price { font-size: 24px; font-weight: 700; }
+  .ai-model-price-meta { font-size: 13px; color: rgb(var(--color-foreground-rgb) / 0.55); }
+
+  .ai-model-divider {
+    border: 0; border-top: 1px solid rgb(var(--color-foreground-rgb) / 0.10);
+    margin: 24px 0;
+  }
+
+  .ai-model-section-label {
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgb(var(--color-foreground-rgb) / 0.6);
+    margin-bottom: 10px;
+  }
+
+  .ai-model-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ai-model-choice {
+    padding: 14px;
+    background: transparent;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+    color: inherit;
+    font-family: inherit;
+    transition: 0.15s border-color, 0.15s background;
+  }
+  .ai-model-choice:hover { border-color: rgb(var(--color-foreground-rgb) / 0.55); }
+  .ai-model-choice.is-active {
+    border-color: rgb(var(--color-foreground-rgb));
+    background: rgb(var(--color-foreground-rgb) / 0.04);
+    box-shadow: 0 0 0 1px rgb(var(--color-foreground-rgb));
+  }
+  .ai-model-choice-label {
+    display: block;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgb(var(--color-foreground-rgb) / 0.55);
+    margin-bottom: 4px;
+  }
+  .ai-model-choice-price { display: block; font-size: 15px; font-weight: 700; }
+  .ai-model-choice-meta {
+    display: block; margin-top: 2px;
+    font-size: 11px; color: rgb(var(--color-foreground-rgb) / 0.55);
+  }
+
+  .ai-model-qty {
+    display: inline-flex; align-items: center;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    border-radius: 999px; padding: 4px;
+    margin-bottom: 24px;
+  }
+  .ai-model-qty button {
+    width: 32px; height: 32px;
+    background: transparent; border: 0;
+    font-size: 18px; color: inherit;
+    cursor: pointer; border-radius: 50%;
+    font-family: inherit;
+  }
+  .ai-model-qty button:hover { background: rgb(var(--color-foreground-rgb) / 0.06); }
+  .ai-model-qty input {
+    width: 36px; border: 0; text-align: center;
+    font-size: 15px; color: inherit;
+    background: transparent;
+    -moz-appearance: textfield;
+    pointer-events: none;
+  }
+  .ai-model-qty input::-webkit-outer-spin-button,
+  .ai-model-qty input::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+  }
+
+  .ai-model-cta-stack { display: flex; flex-direction: column; gap: 10px; }
+  .ai-model-cta {
+    width: 100%; height: 56px;
+    border-radius: 999px;
+    font-size: 15px; font-weight: 700;
+    cursor: pointer; border: 0;
+    font-family: inherit;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .ai-model-cta--primary {
+    background: #7c3aed; color: #fff;
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.20);
+  }
+  .ai-model-cta--primary:hover { opacity: 0.92; }
+
+  .ai-model-trust {
+    display: flex; gap: 16px; margin-top: 16px;
+    font-size: 12px; color: rgb(var(--color-foreground-rgb) / 0.65);
+  }
+
+  .ai-model-about {
+    grid-column: 1 / -1;
+    padding-top: 80px;
+    max-width: 720px;
+  }
+  .ai-model-about h2 {
+    font-size: 28px; font-weight: 800;
+    letter-spacing: -0.02em; line-height: 1.15;
+    margin: 0 0 14px;
+  }
+  .ai-model-about p {
+    font-size: 15px;
+    color: rgb(var(--color-foreground-rgb) / 0.7);
+    line-height: 1.7;
+  }
+
+  .ai-model-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .ai-model-tag {
+    padding: 5px 12px; border-radius: 999px;
+    background: rgb(var(--color-foreground-rgb) / 0.04);
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.12);
+    font-size: 11px; font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgb(var(--color-foreground-rgb) / 0.7);
+  }
+
+  .ai-model-video {
+    margin: 80px auto 0;
+    max-width: 960px;
+    border-radius: 16px;
+    overflow: hidden;
+    aspect-ratio: 9 / 16;
+    background: rgb(var(--color-foreground-rgb) / 0.04);
+  }
+  .ai-model-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "AI Model Showroom",
+  "settings": []
+}
+{% endschema %}

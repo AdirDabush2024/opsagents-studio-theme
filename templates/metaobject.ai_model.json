@@ -1,0 +1,9 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-ai-model",
+      "settings": {}
+    }
+  },
+  "order": ["main"]
+}
